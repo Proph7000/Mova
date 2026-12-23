@@ -77,8 +77,11 @@ struct SettingsView: View {
                 .disabled(!prefs.hudEnabled)
                 Toggle("Also show a compact indicator at the text caret", isOn: $prefs.hudPreferCursor)
                     .disabled(!prefs.hudEnabled)
+                Text("Appears only in apps that expose the caret position.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Toggle("Hide the native macOS badge at the caret", isOn: $prefs.hideNativeBadge)
-                Text("Fully applies after you log out and back in.")
+                Text("Turning this on or off affects only apps opened afterwards. Reopen an app to see the change there, or log out and back in to apply it everywhere.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 LabeledContent("Visible for") {

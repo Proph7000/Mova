@@ -60,6 +60,7 @@ final class SwitchCoordinator {
         caretHUD.placement = .caret
         caretHUD.style = .badge
         refreshCurrent()
+        centerHUD.prepare(items: sources.sources.map(\.shortCode))
         announcedID = currentID // don't announce the language we start with
         wireTap()
         applyConfig()
@@ -97,10 +98,14 @@ final class SwitchCoordinator {
         // source the system hasn't switched away from yet.
         let baseID = cycleTargetID ?? sources.current?.id
         let base = all.firstIndex { $0.id == baseID } ?? -1
-        cycleTargetID = all[(base + 1) % all.count].id
+        let target = all[(base + 1) % all.count]
+        cycleTargetID = target.id
         SystemShortcut.postNextInputSource(steps: all.count - 1)
-        // One sound per press, right away; the resulting change stays silent.
-        if prefs.soundOnSwitch { sound.play() }
+        // Announce the target on press instead of waiting for macOS to confirm,
+        // so the HUD and the sound come together. `verifyCycle` reconciles.
+        currentCode = target.shortCode
+        currentID = target.id
+        announce(target.id)
 
         cycleCheck?.cancel()
         cycleCheck = Task { [weak self] in
@@ -114,10 +119,7 @@ final class SwitchCoordinator {
     /// commit). If the target isn't active by now, select it directly.
     private func verifyCycle() {
         guard let target = cycleTargetID else { return }
-        // Announce before clearing the target: this press already had its sound.
-        defer { cycleTargetID = nil }
-        refreshCurrent()
-        announceIfChanged()
+        cycleTargetID = nil
         guard sources.current?.id != target,
               let source = sources.sources.first(where: { $0.id == target })
         else { return }
@@ -144,13 +146,17 @@ final class SwitchCoordinator {
         announceIfChanged()
     }
 
-    /// Shows the HUD once per actual language change. Also plays the sound,
-    /// unless the change comes from our own cycle, which played it on press.
+    /// Announces the current source unless it already was, whoever switched.
     private func announceIfChanged() {
         guard let id = currentID, id != announcedID else { return }
+        announce(id)
+    }
+
+    /// Shows the HUD and plays the sound.
+    private func announce(_ id: String) {
         announcedID = id
         presentHUD(activeID: id)
-        if prefs.soundOnSwitch, cycleTargetID == nil { sound.play() }
+        if prefs.soundOnSwitch { sound.play() }
         recordCurrentForFrontApp()
         Log.app.info("announce \(self.currentCode, privacy: .public)")
     }
@@ -162,6 +168,7 @@ final class SwitchCoordinator {
         let index = all.firstIndex { $0.id == activeID } ?? 0
         let codes = all.map(\.shortCode)
         centerHUD.show(items: codes, activeIndex: index, prefs: prefs)
+        CATransaction.flush() // draw now; the caret lookup and the sound may block
         if prefs.hudPreferCursor {
             caretHUD.show(items: codes, activeIndex: index, prefs: prefs)
         }
@@ -230,6 +237,8 @@ final class SwitchCoordinator {
     /// Reads the live current source once and updates the observed state only on
     /// change (to avoid needless SwiftUI churn).
     private func refreshCurrent() {
+        // Mid-cycle the system reports intermediate sources; show the target.
+        guard cycleTargetID == nil else { return }
         let cur = sources.current
 
         // While waiting for our own switch to take effect, don't let a lagging
@@ -272,7 +281,10 @@ final class SwitchCoordinator {
             object: nil,
             queue: .main
         ) { [weak self] note in
-            MainActor.assumeIsolated { self?.handleAppActivation(note) }
+            MainActor.assumeIsolated {
+                if self?.prefs.hudPreferCursor == true { CaretLocator.prepareFrontmostApp() }
+                self?.handleAppActivation(note)
+            }
         }
     }
 

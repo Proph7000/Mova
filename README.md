@@ -68,7 +68,8 @@ The script calls `swiftc` directly, so the full Xcode isn't needed.
 3. **Keep the system shortcut on.** "Select next source in Input menu" must be
    enabled as ⌃⌥Space (the default) in System Settings → Keyboard → Keyboard
    Shortcuts → Input Sources.
-4. **Log out and back in** for the native caret badge to disappear everywhere.
+4. **Reopen your apps, or log out and back in,** to hide the native caret badge.
+   Each app reads this setting only when it starts.
 
 ### Keep the permission across rebuilds
 
@@ -109,6 +110,6 @@ All paths are inside `Sources/Mova`.
 
 - The forward order has been tested with three layouts only.
 - The caret indicator doesn't appear in apps that hide the caret position, such
-  as many Electron apps.
+  as Chrome.
 - Re-typing a word typed in the wrong layout appears in Settings but isn't
   implemented yet.
