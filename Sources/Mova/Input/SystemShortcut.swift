@@ -16,21 +16,32 @@ enum SystemShortcut {
         return CFPreferencesCopyAppValue("AppleFnUsageType" as CFString, domain) as? Int == 1
     }
 
-    /// Posts ⌃⌥Space — macOS "Select next source in Input menu" (forward cycle).
-    static func postNextInputSource() {
+    /// Posts ⌃⌥Space — macOS "Select next source in Input menu" `steps` times
+    /// within one ⌃⌥ hold, so macOS lands directly on the final source.
+    ///
+    /// The modifiers are pressed and released as real key events, not just set
+    /// as flags on Space: macOS keeps its switcher open until it sees ⌃⌥ go up.
+    /// Without the release, the next Shift/Cmd press closed it instead, which
+    /// switched the layout once more and swallowed the following fn press.
+    static func postNextInputSource(steps count: Int = 1) {
+        let control: CGKeyCode = 59 // kVK_Control
+        let option: CGKeyCode = 58 // kVK_Option
         let space: CGKeyCode = 49 // kVK_Space
-        let flags: CGEventFlags = [.maskControl, .maskAlternate]
+        let both: CGEventFlags = [.maskControl, .maskAlternate]
+        typealias Step = (key: CGKeyCode, down: Bool, flags: CGEventFlags)
+        let press: [Step] = [(control, true, .maskControl), (option, true, both)]
+        let tapSpace: [Step] = [(space, true, both), (space, false, both)]
+        let release: [Step] = [(option, false, .maskControl), (control, false, [])]
+        let steps = press + (0..<max(1, count)).flatMap { _ in tapSpace } + release
         let source = CGEventSource(stateID: .combinedSessionState)
-
-        guard let down = CGEvent(keyboardEventSource: source, virtualKey: space, keyDown: true),
-              let up = CGEvent(keyboardEventSource: source, virtualKey: space, keyDown: false)
-        else { return }
-
-        for event in [down, up] {
-            event.flags = flags
-            event.setIntegerValueField(.eventSourceUserData, value: magic)
+        let events = steps.compactMap { step -> CGEvent? in
+            let event = CGEvent(keyboardEventSource: source, virtualKey: step.key, keyDown: step.down)
+            event?.flags = step.flags
+            event?.setIntegerValueField(.eventSourceUserData, value: magic)
+            return event
         }
-        down.post(tap: .cghidEventTap)
-        up.post(tap: .cghidEventTap)
+        // All or nothing: a partial sequence would leave a modifier stuck.
+        guard events.count == steps.count else { return }
+        events.forEach { $0.post(tap: .cghidEventTap) }
     }
 }

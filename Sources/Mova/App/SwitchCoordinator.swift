@@ -27,6 +27,7 @@ final class SwitchCoordinator {
     /// at-caret badge. Shown only when `hudPreferCursor` is on.
     @ObservationIgnored private let caretHUD = HUDController()
     @ObservationIgnored private let memory = PerAppMemory()
+    @ObservationIgnored private let sound = SwitchSound()
     @ObservationIgnored private var pollTimer: Timer?
 
     /// The source we just selected ourselves. `TISSelectInputSource` does not
@@ -36,6 +37,11 @@ final class SwitchCoordinator {
     @ObservationIgnored private var expectedID: String?
     @ObservationIgnored private var expectedSince = Date.distantPast
     private static let expectedTimeout: TimeInterval = 1.2
+
+    /// Where the latest cycle should land, until `verifyCycle` has checked it.
+    @ObservationIgnored private var cycleTargetID: String?
+    @ObservationIgnored private var cycleCheck: Task<Void, Never>?
+    private static let cycleCheckDelay: Duration = .milliseconds(250)
 
     /// The source the HUD last announced. The HUD appears whenever the real
     /// source differs from it, no matter who switched (Mova, macOS, the menu).
@@ -82,7 +88,41 @@ final class SwitchCoordinator {
         if prefs.triggerKey == .fnGlobe, SystemShortcut.systemSwitchesOnFn { return }
         // Trigger the SYSTEM's own "next input source" (⌃⌥Space) rather than
         // switching programmatically; the HUD follows the resulting change.
-        SystemShortcut.postNextInputSource()
+        //
+        // macOS's "next" walks our list backwards (EN → RU → UK), so going one
+        // forward (EN → UK → RU, as the HUD is laid out) takes count - 1 steps.
+        let all = sources.sources
+        guard all.count > 1 else { return }
+        // A quick second press continues from the pending target, not from a
+        // source the system hasn't switched away from yet.
+        let baseID = cycleTargetID ?? sources.current?.id
+        let base = all.firstIndex { $0.id == baseID } ?? -1
+        cycleTargetID = all[(base + 1) % all.count].id
+        SystemShortcut.postNextInputSource(steps: all.count - 1)
+        // One sound per press, right away; the resulting change stays silent.
+        if prefs.soundOnSwitch { sound.play() }
+
+        cycleCheck?.cancel()
+        cycleCheck = Task { [weak self] in
+            try? await Task.sleep(for: Self.cycleCheckDelay)
+            guard !Task.isCancelled else { return }
+            self?.verifyCycle()
+        }
+    }
+
+    /// macOS's switcher occasionally stalls (it can take a second, or never
+    /// commit). If the target isn't active by now, select it directly.
+    private func verifyCycle() {
+        guard let target = cycleTargetID else { return }
+        // Announce before clearing the target: this press already had its sound.
+        defer { cycleTargetID = nil }
+        refreshCurrent()
+        announceIfChanged()
+        guard sources.current?.id != target,
+              let source = sources.sources.first(where: { $0.id == target })
+        else { return }
+        Log.app.info("cycle stalled; selecting \(source.shortCode, privacy: .public) directly")
+        performSwitch { sources.select(source) }
     }
 
     func selectLanguage(index: Int) {
@@ -104,12 +144,13 @@ final class SwitchCoordinator {
         announceIfChanged()
     }
 
-    /// Shows the HUD (and plays the sound) once per actual language change.
+    /// Shows the HUD once per actual language change. Also plays the sound,
+    /// unless the change comes from our own cycle, which played it on press.
     private func announceIfChanged() {
         guard let id = currentID, id != announcedID else { return }
         announcedID = id
         presentHUD(activeID: id)
-        if prefs.soundOnSwitch { NSSound(named: "Tink")?.play() }
+        if prefs.soundOnSwitch, cycleTargetID == nil { sound.play() }
         recordCurrentForFrontApp()
         Log.app.info("announce \(self.currentCode, privacy: .public)")
     }
