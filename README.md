@@ -1,85 +1,114 @@
 # Mova
 
-A native macOS menu-bar app for custom keyboard **language switching** — built
-to fix the annoyances of the system switcher for people who type in several
-languages.
+A small macOS menu-bar app that switches keyboard layouts with a single key.
+
+Tap 🌐 / fn, and Mova moves to the next layout in a fixed order, for example
+EN → UK → RU → EN. A translucent strip shows all your languages and slides the
+highlight to the active one.
+
+*Mova* (мова) is Ukrainian for "language".
 
 ## Why
 
-The macOS input-source switcher has three problems this app removes:
+The built-in switcher gets awkward once you use three or more layouts:
 
-1. **The first press is swallowed.** The system switch is asynchronous and its
-   event tap gets disabled by timeout, so the first tap after idle — and the
-   first letter you type right after switching — often gets lost.
-2. **It goes “back to the previous” layout**, not forward, which is confusing
-   with 3+ languages.
-3. **The big system HUD** is heavy and always centered.
+- ⌃Space goes back to the *previous* layout instead of on to the next one.
+- A quick press is sometimes ignored or applied late.
+- The language badge at the text caret can show the wrong language.
 
-Mova switches **synchronously on key-up**, always **cycles forward** (like
-Windows Alt+Shift), and shows a **compact two-letter HUD** you can place
-anywhere.
+Mova always cycles forward, checks that each switch really happened, and can
+hide the caret badge.
 
-## Features (all optional)
+## Features
 
-- **Fire on release, not press.** The trigger key is often the start of a
-  shortcut, so Mova acts only on a clean *tap* (key held < ~250 ms, no other
-  key in between). Holding it for a shortcut does nothing.
-- **Forward-only cycling** over your enabled layouts, wrap-around.
-- **Compact HUD** with the 2-letter code (EN / UK / RU). Position: center, any
-  corner, near the menu-bar indicator, or **following the cursor** (with a
-  fallback position).
-- **Menu-bar indicator** showing the current language, with a click-to-pick
-  list.
-- **Direct language hotkeys** — ⌃1 / ⌃2 / ⌃3 jump straight to a language (no
-  cycling; best for 3+ languages).
-- **Per-app layout memory** — restores the layout you last used in each app.
-- **Sound on switch** (optional).
-- *Punto-style re-typing* — scaffolded, not active yet (see Roadmap).
+- **One-key switching.** Mova acts when you release the key, and only after a
+  short tap on its own. Holding the key or using it in a shortcut does nothing.
+- **Choice of key.** 🌐 / fn, Right ⌘, Right ⌥, Left ⌥ or Caps Lock.
+- **On-screen strip.** Place it in the center, in a corner or next to the
+  menu-bar indicator, and set how long it stays visible.
+- **Menu-bar indicator.** Shows the current language; click it to pick another.
 
-## Trigger key
+Optional, in Settings:
 
-Default is **🌐 / fn**. Configure others (Right ⌘, Right/Left ⌥, Caps Lock) in
-Settings.
+- Direct hotkeys: ⌃1, ⌃2, ⌃3… select a specific layout
+- A separate remembered layout for each app
+- A sound on every switch
+- A compact indicator at the text caret, in apps that expose its position
+- Hiding the native macOS caret badge (on by default)
+- Launch at login
 
-> If you use 🌐 / fn, set **System Settings → Keyboard → “Press 🌐 key to” → Do
-> Nothing** so macOS doesn’t also switch. Mova then fully owns the key.
+## Requirements
 
-## Build & run
+- macOS 14 or later
+- Two or more keyboard layouts enabled in System Settings
+- To build: a recent Xcode or Command Line Tools with the macOS 26 SDK or later
+
+## Install
+
+There are no prebuilt downloads, so build it from source:
 
 ```bash
-# quick dev build
-swift build
-
-# build a proper .app bundle (needed for the Accessibility permission)
-scripts/bundle.sh --run
+git clone https://github.com/Proph7000/Mova.git
+cd Mova
+scripts/bundle.sh
+mv build/Mova.app /Applications/
+open /Applications/Mova.app
 ```
 
-On first launch macOS will ask for **Accessibility** permission (required for
-the low-level event tap). Grant it in **System Settings → Privacy & Security →
-Accessibility**, then click **Re-check** in Mova’s Settings.
+The script calls `swiftc` directly, so the full Xcode isn't needed.
 
-You can also open `Package.swift` directly in Xcode to run/debug.
+## Set up
 
-## Architecture
+1. **Allow Accessibility access** in System Settings → Privacy & Security →
+   Accessibility. Mova needs it to notice the switch key and to trigger the
+   switch.
+2. **If you use 🌐 / fn**, set System Settings → Keyboard → "Press 🌐 key to" to
+   **Do Nothing**. If it is set to change the input source, macOS does the
+   switching by its own rules and Mova only shows the strip.
+3. **Keep the system shortcut on.** "Select next source in Input menu" must be
+   enabled as ⌃⌥Space (the default) in System Settings → Keyboard → Keyboard
+   Shortcuts → Input Sources.
+4. **Log out and back in** for the native caret badge to disappear everywhere.
 
-| File | Role |
+### Keep the permission across rebuilds
+
+macOS ties the Accessibility permission to the app's signature. The script signs
+with a keychain code-signing identity named `Mova Self-Signed` if there is one.
+Otherwise it uses an ad-hoc signature, and you may have to grant access again
+after every rebuild. To use another identity:
+
+```bash
+MOVA_SIGN_ID="Your Identity" scripts/bundle.sh
+```
+
+## Privacy
+
+Mova watches key presses only to detect the switch key and the direct hotkeys.
+It doesn't record what you type, and it contains no networking code.
+
+## How it works
+
+A `CGEventTap` detects a clean tap of the switch key. Mova then sends macOS its
+own "next input source" shortcut, so the switch is a native one. If the target
+layout isn't active after 250 ms, Mova selects it directly through the Text
+Input Sources API.
+
+| Path | Role |
 | --- | --- |
-| `Input/InputSourceManager.swift` | Carbon TIS wrapper; ordered layout list + forward cycle |
-| `Input/EventTapController.swift` | `CGEventTap`; tap-vs-hold detection; auto re-enable |
-| `Input/PerAppMemory.swift` | Per-app remembered layout |
-| `App/Preferences.swift` | `@Observable` settings persisted to `UserDefaults` |
-| `App/SwitchCoordinator.swift` | Wires tap → switch → HUD → indicator + features |
-| `UI/SwitchHUD.swift` | Borderless non-activating HUD panel + placement |
-| `UI/SettingsView.swift` | Preferences window |
-| `App/MovaApp.swift` | `MenuBarExtra` app entry + agent lifecycle |
-| `Permissions/AccessibilityGate.swift` | TCC permission gating |
+| `App/SwitchCoordinator.swift` | Connects key taps, switching, the strip and the sound |
+| `App/Preferences.swift` | Saved settings |
+| `Input/EventTapController.swift` | Tells a tap from a hold or a shortcut |
+| `Input/SystemShortcut.swift` | Sends the system shortcut |
+| `Input/InputSourceManager.swift` | Lists and selects layouts |
+| `UI/SwitchHUD.swift` | The on-screen strip and caret indicator |
+| `UI/SettingsView.swift` | Settings window |
 
-## Roadmap
+All paths are inside `Sources/Mova`.
 
-- **Punto-style re-typing**: detect wrong-layout gibberish and retype the last
-  word in the correct layout (needs key-event synthesis + layout char maps).
-- **True caret tracking**: place the cursor-following HUD at the *text caret*
-  via the Accessibility API (`AXSelectedTextRange` bounds) instead of the mouse
-  location.
-- **Custom hotkey recorder** for arbitrary combos and per-language bindings.
-- **Launch at login**, per-app exclusions, haptics.
+## Known limitations
+
+- The forward order has been tested with three layouts only.
+- The caret indicator doesn't appear in apps that hide the caret position, such
+  as many Electron apps.
+- Re-typing a word typed in the wrong layout appears in Settings but isn't
+  implemented yet.
