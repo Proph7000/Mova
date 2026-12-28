@@ -1,5 +1,7 @@
 # Mova
 
+<img src="Resources/icon.png" width="128" alt="Mova app icon">
+
 A small macOS menu-bar app that switches keyboard layouts with a single key.
 
 Tap 🌐 / fn, and Mova moves to the next layout in a fixed order, for example
@@ -41,11 +43,37 @@ Optional, in Settings:
 
 - macOS 14 or later
 - Two or more keyboard layouts enabled in System Settings
-- To build: a recent Xcode or Command Line Tools with the macOS 26 SDK or later
+- The download: a Mac with Apple silicon (M1 or later)
+- To build from source: a recent Xcode or Command Line Tools with the macOS 26 SDK or later
 
 ## Install
 
-There are no prebuilt downloads, so build it from source:
+**[Download Mova.zip](https://github.com/Proph7000/Mova/releases/latest/download/Mova.zip)**
+
+1. Unzip it and move `Mova.app` to the Applications folder.
+2. Open Mova. macOS blocks it the first time; see below.
+
+### Allow the app to open
+
+Mova isn't signed with a paid Apple Developer ID or notarized by Apple, so macOS
+can't check who made it and blocks the first launch. If you trust this
+repository, allow it once:
+
+1. Try to open Mova, then close the warning. Don't choose **Move to Trash**.
+2. Open System Settings → **Privacy & Security** and scroll down to the message
+   about Mova.
+3. Click **Open Anyway** and confirm.
+
+If the button isn't there, try to open Mova again and go back to that page. You
+can also remove the download mark in Terminal:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Mova.app
+```
+
+If you'd rather not run a downloaded app, build it yourself.
+
+### Build from source
 
 ```bash
 git clone https://github.com/Proph7000/Mova.git
@@ -55,7 +83,8 @@ mv build/Mova.app /Applications/
 open /Applications/Mova.app
 ```
 
-The script calls `swiftc` directly, so the full Xcode isn't needed.
+The script calls `swiftc` directly, so the full Xcode isn't needed. Add `--zip`
+to also create `build/Mova.zip`.
 
 ## Set up
 

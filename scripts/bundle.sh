@@ -20,6 +20,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 mv "$BIN" "$APP/Contents/MacOS/Mova"
 cp "$ROOT/Info.plist" "$APP/Contents/Info.plist"
+cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
 # Stable self-signed identity keeps the Accessibility (TCC) grant across
 # rebuilds. Falls back to ad-hoc if the identity isn't installed.
@@ -33,6 +34,12 @@ else
 fi
 
 echo "✓ Built $APP"
+
+if [[ "${1:-}" == "--zip" ]]; then
+    rm -f "$ROOT/build/Mova.zip"
+    ditto -c -k --keepParent "$APP" "$ROOT/build/Mova.zip"
+    echo "✓ Packed $ROOT/build/Mova.zip"
+fi
 
 if [[ "${1:-}" == "--run" ]]; then
     echo "▸ launching"

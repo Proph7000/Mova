@@ -10,6 +10,8 @@
     <string>com.andrieiev.mova</string>
     <key>CFBundleExecutable</key>
     <string>Mova</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
