@@ -100,6 +100,12 @@ to also create `build/Mova.zip`.
 4. **Reopen your apps, or log out and back in,** to hide the native caret badge.
    Each app reads this setting only when it starts.
 
+### Keep the indicator visible
+
+When the menu bar runs out of room, macOS 27 hides the leftmost icons behind a
+double arrow. Click the arrow to show them, then hold ⌘ and drag the Mova
+indicator to the right.
+
 ### Keep the permission across rebuilds
 
 macOS ties the Accessibility permission to the app's signature. The script signs
